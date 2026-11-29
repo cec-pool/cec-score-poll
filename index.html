@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CEC Score Poll</title>
-<script src="https://cloudflare.com"></script>
 <style>
   body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; color: #222; }
   h1 { margin-bottom: .25rem; }
@@ -16,7 +15,56 @@
   #msg { min-height: 1.5rem; font-weight: 500; }
   .err { color: #b00020; } .ok { color: #1b7a3a; } .info { color: #555; }
   .controls { display: flex; align-items: center; gap: .75rem; margin-top: 1.5rem; flex-wrap: wrap; }
-  .stat { color: #444; }
+  .stat { color: #444; font-weight: 500; }
+  
+  /* Pure CSS Bar Chart */
+  #chart-box {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    height: 260px;
+    margin-top: 1.5rem;
+    padding: 24px 12px 0 12px;
+    border-bottom: 2px solid #cbd5e1;
+    border-left: 2px solid #cbd5e1;
+    overflow-x: auto;
+  }
+  .bar-col {
+    flex: 1;
+    min-width: 36px;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+  }
+  .bar-val {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #1e293b;
+    margin-bottom: 4px;
+  }
+  .bar-fill {
+    width: 100%;
+    max-width: 48px;
+    background: #2563eb;
+    border-radius: 4px 4px 0 0;
+    transition: height 0.25s ease;
+  }
+  .bar-fill:hover { background: #1d4ed8; }
+  #chart-labels {
+    display: flex;
+    gap: 6px;
+    padding: 6px 12px 0 14px;
+    overflow-x: auto;
+  }
+  .bar-lbl {
+    flex: 1;
+    min-width: 36px;
+    text-align: center;
+    font-size: 0.78rem;
+    color: #475569;
+  }
 </style>
 </head>
 <body>
@@ -41,12 +89,12 @@
     <span class="stat" id="total"></span>
   </div>
 
-  <canvas id="chart" height="120"></canvas>
+  <div id="chart-box"></div>
+  <div id="chart-labels"></div>
 
 <script>
-const API_BASE = "https://cec-pool.onrender.com"
+const API_BASE = "https://onrender.com";
 let counts = {};
-let chartInstance = null;
 
 function getClientId() {
   let id = localStorage.getItem("cec_client_id");
@@ -66,43 +114,51 @@ function setMsg(text, cls) {
 function renderChart() {
   const binSize = parseInt(document.getElementById("bin").value, 10);
   const scores = Object.keys(counts).map(Number);
+  const box = document.getElementById("chart-box");
+  const lblBox = document.getElementById("chart-labels");
+  box.innerHTML = "";
+  lblBox.innerHTML = "";
   if (!scores.length) return;
 
   const minScore = Math.floor(Math.min(...scores) / binSize) * binSize;
   const maxScore = Math.floor(Math.max(...scores) / binSize) * binSize;
 
-  const labels = [];
-  const data = [];
+  const bins = [];
+  let maxCount = 0;
   for (let b = minScore; b <= maxScore; b += binSize) {
-    labels.push(binSize === 1 ? `${b}` : `${b}-${b + binSize - 1}`);
+    const label = binSize === 1 ? `${b}` : `${b}-${b + binSize - 1}`;
     let sum = 0;
     for (let s = b; s < b + binSize; s++) {
       sum += counts[s] || 0;
     }
-    data.push(sum);
+    if (sum > maxCount) maxCount = sum;
+    bins.push({ label, count: sum });
   }
 
-  const ctx = document.getElementById("chart").getContext("2d");
-  if (chartInstance) chartInstance.destroy();
-  chartInstance = new Chart(ctx, {
-    type: "bar",
-    data: {
-      labels,
-      datasets: [{
-        label: "Candidates",
-        data,
-        backgroundColor: "#2563eb",
-        borderRadius: 4
-      }]
-    },
-    options: {
-      responsive: true,
-      plugins: { legend: { display: false } },
-      scales: {
-        y: { beginAtZero: true, ticks: { precision: 0 } }
-      }
-    }
-  });
+  for (const item of bins) {
+    const pct = maxCount > 0 ? Math.round((item.count / maxCount) * 85) : 0;
+
+    const col = document.createElement("div");
+    col.className = "bar-col";
+    col.title = `${item.label}: ${item.count} candidate(s)`;
+
+    const val = document.createElement("div");
+    val.className = "bar-val";
+    val.textContent = item.count > 0 ? item.count : "";
+
+    const fill = document.createElement("div");
+    fill.className = "bar-fill";
+    fill.style.height = item.count > 0 ? `${Math.max(pct, 4)}%` : "0%";
+
+    col.appendChild(val);
+    col.appendChild(fill);
+    box.appendChild(col);
+
+    const lbl = document.createElement("div");
+    lbl.className = "bar-lbl";
+    lbl.textContent = item.label;
+    lblBox.appendChild(lbl);
+  }
 }
 
 async function loadDistribution() {
