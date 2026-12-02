@@ -16,22 +16,26 @@
   .err { color: #b00020; } .ok { color: #1b7a3a; } .info { color: #555; }
   .controls { display: flex; align-items: center; gap: .75rem; margin-top: 1.5rem; flex-wrap: wrap; }
   .stat { color: #444; font-weight: 500; }
-  
-  /* Pure CSS Bar Chart */
+
+  /* Single scroll container keeps bars and labels locked together */
   #chart-box {
     display: flex;
     align-items: flex-end;
-    gap: 6px;
-    height: 260px;
-    margin-top: 1.5rem;
-    padding: 24px 12px 0 12px;
-    border-bottom: 2px solid #cbd5e1;
+    gap: 8px;
+    height: 300px;
+    margin-top: 1.25rem;
+    padding: 24px 12px 10px 12px;
     border-left: 2px solid #cbd5e1;
+    border-bottom: 2px solid #cbd5e1;
     overflow-x: auto;
+    background: repeating-linear-gradient(
+      to top,
+      rgba(148, 163, 184, 0.14) 0 1px,
+      transparent 1px 52px
+    );
   }
   .bar-col {
-    flex: 1;
-    min-width: 36px;
+    flex: 0 0 44px;
     height: 100%;
     display: flex;
     flex-direction: column;
@@ -39,31 +43,40 @@
     align-items: center;
   }
   .bar-val {
-    font-size: 0.8rem;
+    font-size: 0.78rem;
     font-weight: 600;
     color: #1e293b;
     margin-bottom: 4px;
+    min-height: 1rem;
+  }
+  .bar-track {
+    width: 100%;
+    flex: 1;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
   }
   .bar-fill {
     width: 100%;
-    max-width: 48px;
+    max-width: 40px;
     background: #2563eb;
     border-radius: 4px 4px 0 0;
-    transition: height 0.25s ease;
+    transition: height 0.25s ease, background 0.2s ease;
   }
   .bar-fill:hover { background: #1d4ed8; }
-  #chart-labels {
-    display: flex;
-    gap: 6px;
-    padding: 6px 12px 0 14px;
-    overflow-x: auto;
-  }
+  .bar-fill.mine { background: #ea580c; }
+  .bar-fill.mine:hover { background: #c2410c; }
   .bar-lbl {
-    flex: 1;
-    min-width: 36px;
+    margin-top: 6px;
     text-align: center;
-    font-size: 0.78rem;
+    font-size: 0.74rem;
     color: #475569;
+    white-space: nowrap;
+  }
+  .empty-state {
+    color: #64748b;
+    font-size: 0.95rem;
+    margin: auto;
   }
 </style>
 </head>
@@ -90,7 +103,6 @@
   </div>
 
   <div id="chart-box"></div>
-  <div id="chart-labels"></div>
 
 <script>
 const API_BASE = "https://cec-pool.onrender.com";
@@ -105,6 +117,12 @@ function getClientId() {
   return id;
 }
 
+function getSavedScore() {
+  const raw = localStorage.getItem("cec_my_score");
+  const parsed = raw !== null ? parseInt(raw, 10) : NaN;
+  return Number.isInteger(parsed) ? parsed : null;
+}
+
 function setMsg(text, cls) {
   const el = document.getElementById("msg");
   el.textContent = text;
@@ -115,24 +133,30 @@ function renderChart() {
   const binSize = parseInt(document.getElementById("bin").value, 10);
   const scores = Object.keys(counts).map(Number);
   const box = document.getElementById("chart-box");
-  const lblBox = document.getElementById("chart-labels");
+  const myScore = getSavedScore();
   box.innerHTML = "";
-  lblBox.innerHTML = "";
-  if (!scores.length) return;
+
+  if (!scores.length) {
+    box.innerHTML = '<div class="empty-state">No submissions yet. Be the first to add your CEC score.</div>';
+    return;
+  }
 
   const minScore = Math.floor(Math.min(...scores) / binSize) * binSize;
   const maxScore = Math.floor(Math.max(...scores) / binSize) * binSize;
 
-  const bins = [];
   let maxCount = 0;
+  const bins = [];
   for (let b = minScore; b <= maxScore; b += binSize) {
-    const label = binSize === 1 ? `${b}` : `${b}-${b + binSize - 1}`;
+    const start = b;
+    const end = b + binSize - 1;
+    const label = binSize === 1 ? `${start}` : `${start}–${end}`;
     let sum = 0;
-    for (let s = b; s < b + binSize; s++) {
+    for (let s = start; s <= end; s++) {
       sum += counts[s] || 0;
     }
     if (sum > maxCount) maxCount = sum;
-    bins.push({ label, count: sum });
+    const isMine = myScore !== null && myScore >= start && myScore <= end;
+    bins.push({ label, count: sum, isMine });
   }
 
   for (const item of bins) {
@@ -146,18 +170,22 @@ function renderChart() {
     val.className = "bar-val";
     val.textContent = item.count > 0 ? item.count : "";
 
-    const fill = document.createElement("div");
-    fill.className = "bar-fill";
-    fill.style.height = item.count > 0 ? `${Math.max(pct, 4)}%` : "0%";
+    const track = document.createElement("div");
+    track.className = "bar-track";
 
-    col.appendChild(val);
-    col.appendChild(fill);
-    box.appendChild(col);
+    const fill = document.createElement("div");
+    fill.className = item.isMine ? "bar-fill mine" : "bar-fill";
+    fill.style.height = item.count > 0 ? `${Math.max(pct, 6)}%` : "0%";
 
     const lbl = document.createElement("div");
     lbl.className = "bar-lbl";
     lbl.textContent = item.label;
-    lblBox.appendChild(lbl);
+
+    track.appendChild(fill);
+    col.appendChild(val);
+    col.appendChild(track);
+    col.appendChild(lbl);
+    box.appendChild(col);
   }
 }
 
@@ -193,6 +221,7 @@ document.getElementById("form").addEventListener("submit", async (e) => {
     if (!res.ok) {
       setMsg(json.error || "Error submitting score.", "err");
     } else {
+      localStorage.setItem("cec_my_score", String(score));
       setMsg("Score submitted! Thank you.", "ok");
       document.getElementById("score").value = "";
       await loadDistribution();
