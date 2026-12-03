@@ -154,6 +154,7 @@ function renderChart() {
     for (let s = start; s <= end; s++) {
       sum += counts[s] || 0;
     }
+    if (sum < 1) continue;
     if (sum > maxCount) maxCount = sum;
     const isMine = myScore !== null && myScore >= start && myScore <= end;
     bins.push({ label, count: sum, isMine });
@@ -168,14 +169,14 @@ function renderChart() {
 
     const val = document.createElement("div");
     val.className = "bar-val";
-    val.textContent = item.count > 0 ? item.count : "";
+    val.textContent = item.count;
 
     const track = document.createElement("div");
     track.className = "bar-track";
 
     const fill = document.createElement("div");
     fill.className = item.isMine ? "bar-fill mine" : "bar-fill";
-    fill.style.height = item.count > 0 ? `${Math.max(pct, 6)}%` : "0%";
+    fill.style.height = `${Math.max(pct, 6)}%`;
 
     const lbl = document.createElement("div");
     lbl.className = "bar-lbl";
